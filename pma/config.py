@@ -96,6 +96,15 @@ NTFY_TOPIC = os.environ.get("PMA_NTFY_TOPIC", "")
 MAC_NOTIFY = os.environ.get("PMA_MAC_NOTIFY", "true").lower() == "true"
 ALERT_COOLDOWN = 30 * 60          # seconds before the same group can alert again
 
+# Fast watcher (read-only): between full scans, re-price the pairs closest to
+# a gap every FAST_INTERVAL seconds. Pairs qualify when their edge in the last
+# full scan was at least FAST_HOT_EDGE percent (negative = not yet a gap).
+FAST_WATCH = os.environ.get("PMA_FAST_WATCH", "true").lower() == "true"
+FAST_INTERVAL = float(os.environ.get("PMA_FAST_INTERVAL", "5"))
+FAST_MAX_PAIRS = int(os.environ.get("PMA_FAST_MAX_PAIRS", "25"))
+FAST_HOT_EDGE = float(os.environ.get("PMA_FAST_HOT_EDGE", "-1.5"))
+FAST_LOG = "logs/fast.csv"
+
 # Groups whose quoted prices are further than this from parity are left off
 # the watchlist. The quotes are only refreshed with the event list, so the
 # margin is wide.

@@ -33,10 +33,12 @@ FIELDS = [
 ]
 
 
-def recheck(opp: Opportunity, delay: float = config.FILL_DELAY,
+def recheck(opp: Opportunity, delay: float = None,
             fetch_books: Callable[[List[str]], Dict[str, List[AskLevel]]] = None,
             sleep: Callable[[float], None] = time.sleep,
-            hurdle_apr: float = config.HURDLE_APR) -> dict:
+            hurdle_apr: float = None) -> dict:
+    delay = config.FILL_DELAY if delay is None else delay
+    hurdle_apr = config.HURDLE_APR if hurdle_apr is None else hurdle_apr
     fetch_books = fetch_books or orderbook.fetch_ask_books
     sleep(delay)
     books = fetch_books([leg.token_id for leg in opp.legs])

@@ -81,12 +81,16 @@ class Episodes:
         self.active: Dict[Tuple[str, str], float] = {}     # key -> start time
         self.last_alert: Dict[Tuple[str, str], float] = {}
 
-    def update(self, above: List) -> Tuple[List, List[Tuple[Tuple[str, str], float]]]:
-        """Return (new opportunities to alert on, [(key, minutes) of episodes that ended])."""
+    def update(self, above: List, scope=None) -> Tuple[List, List[Tuple[Tuple[str, str], float]]]:
+        """Return (new opportunities to alert on, [(key, minutes) of episodes that ended]).
+
+        scope = the keys this pass actually priced (None = all). An open gap
+        outside the scope was not looked at, so it is not closed.
+        """
         now = self.clock()
         current = {(o.event, o.side): o for o in above}
         ended = [(k, (now - start) / 60) for k, start in self.active.items()
-                 if k not in current]
+                 if k not in current and (scope is None or k in scope)]
         for k, _ in ended:
             del self.active[k]
         new = []

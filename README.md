@@ -1,4 +1,4 @@
-# PMA v2.4 — Polymarket negRisk scanner
+# PMA v2.5 — Polymarket negRisk scanner
 
 A research tool that scans [Polymarket](https://polymarket.com) for events
 where buying a full set of outcomes costs less than the set pays out, and
@@ -70,6 +70,17 @@ In a negRisk event exactly one outcome wins. Two full sets can be bought:
   such a gap at seconds. This tool reports NO-side gaps but does not trade or
   convert them.
 
+### Changes in v2.5
+
+- **Fast watcher (read-only).** Between full scans, the up-to-25 pairs closest
+  to a gap are re-priced every 5 seconds instead of once a minute, so short
+  gaps are seen as they open and their closing is timed to the second. It
+  never places orders, whatever `PMA_MODE` says. Rows with a positive edge go
+  to `logs/fast.csv`; summarise them with `python analyze.py --file logs/fast.csv`.
+  At about one order-book request a second it stays far below Polymarket's
+  published limits. Settings: `PMA_FAST_WATCH`, `PMA_FAST_INTERVAL`,
+  `PMA_FAST_MAX_PAIRS`, `PMA_FAST_HOT_EDGE`.
+
 ### Changes in v2.4
 
 - **Fill test.** When a gap clears the hurdle, the scanner re-checks the order
@@ -119,6 +130,9 @@ pma/orderbook.py       discovery, completeness checks, order books
 pma/control.py         approval prompt and opportunity display
 pma/execution.py       FOK orders, unwind on partial fill, staleness check
 pma/scanlog.py         CSV log of every priced group
+pma/fast.py            fast watcher: closest pairs every few seconds (read-only)
+pma/pricing.py         shared pricing of watched pairs
+pma/monitor.py         gap tracking, fill test and alerts
 pma/filltest.py        re-check of each gap a few seconds later
 pma/alerts.py          phone (ntfy) and Mac notifications
 pma/state.py           session accounting and persistence

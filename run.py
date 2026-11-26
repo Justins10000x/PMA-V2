@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-PMA v2.4 - main loop.
+PMA v2.5 - main loop.
 
 Every 30 minutes (PMA_DISCOVERY_MINS):
     download the event list (Gamma) and rebuild the watchlist: negRisk
@@ -26,11 +26,12 @@ Modes (set PMA_MODE): scan (default) | paper | live.
 import argparse
 import logging
 import time
-from collections import Counter
 from pathlib import Path
 
-from pma import alerts, config, control, execution, filltest, orderbook, scanlog
-from pma.arbitrage import annualised_pct, evaluate_group, top_of_book
+from pma import alerts, config, control, execution, orderbook, scanlog
+from pma.fast import FastWatcher
+from pma.monitor import monitor_gaps
+from pma.pricing import position_cap, price_pairs, tokens_for
 from pma.state import Session, reconcile
 from pma.watchlist import DiscoveryUnavailable, Watchlist
 
@@ -46,41 +47,12 @@ def setup_logging():
     return logging.getLogger("pma")
 
 
-def find_opportunities(session, log, watch):
+def find_opportunities(session, log, watch, fast=None, episodes=None):
     """Re-price every watched pair. Returns gaps, best first."""
     watch.refresh(log)          # only refetches the event list when it is due
     todo = watch.pairs
-
-    tokens = []
-    for cand, side in todo:
-        pick = orderbook.yes_token_id if side == "YES" else orderbook.no_token_id
-        tokens += [pick(m) for m in cand.markets]
-    books = orderbook.fetch_ask_books([t for t in tokens if t])
-
-    cap = min(config.PER_POSITION_MAX, config.MAX_EXPOSURE - session.committed)
-    if cap <= 0:
-        log.info("  Exposure limit reached ($%.2f committed).", session.committed)
-        cap = config.PER_POSITION_MAX      # keep scanning and logging anyway
-
-    found, rows = [], []
-    unpriced = Counter()
-    for cand, side in todo:
-        legs = orderbook.build_legs(cand, books, side)
-        if len(legs) < 2:
-            unpriced[side] += 1
-            continue
-        payout = 1.0 if side == "YES" else float(len(legs) - 1)
-        opp = evaluate_group(cand.slug, legs, per_position_max=cap,
-                             min_net_profit=config.MIN_NET_PROFIT,
-                             payout_per_set=payout, side=side)
-        if opp:
-            opp.days_to_resolution = cand.days
-            opp.annualised_pct = annualised_pct(opp.margin_pct, cand.days)
-            opp.has_catch_all = cand.catch_all
-            found.append(opp)
-        top = top_of_book(legs, payout)
-        if top:
-            rows.append(scanlog.make_row(cand, side, payout, top, opp))
+    books = orderbook.fetch_ask_books(tokens_for(todo))
+    found, rows, priced, unpriced = price_pairs(todo, books, position_cap(session))
 
     scanlog.append(config.SCAN_LOG, rows)
     if unpriced:
@@ -91,35 +63,14 @@ def find_opportunities(session, log, watch):
         log.info("  priced %d of %d pairs; closest to a gap: %+.2f%% (%s, %s)",
                  len(rows), len(todo), best["edge_pct"], best["side"],
                  best["slug"][:40])
-
-    found.sort(key=lambda o: (o.annualised_pct is not None, o.annualised_pct or 0),
-               reverse=True)
+    if fast is not None:
+        fast.set_hot(priced, keep=episodes.active if episodes is not None else ())
     return found
 
 
-def monitor_gaps(opportunities, log, episodes, notifier):
-    """Fill-test and alert on gaps that have just cleared the hurdle, and log
-    when earlier ones close."""
-    above = [o for o in opportunities if o.beats_hurdle(config.HURDLE_APR)]
-    new, ended = episodes.update(above)
-    for (slug, side), minutes in ended:
-        log.info("  gap closed: %s %s after about %.0f min", side, slug[:50], minutes)
-    for opp in new:
-        fill = None
-        if config.FILL_TEST:
-            try:
-                fill = filltest.recheck(opp)
-                filltest.append(config.FILL_LOG, fill)
-                log.info("  fill test (%gs later): %s %s -> %s", fill["delay_s"],
-                         opp.side, opp.event[:44], fill["verdict"])
-            except Exception as e:  # noqa: BLE001
-                log.info("  fill test failed: %r", e)
-        if notifier.enabled:
-            notifier.send(*alerts.describe(opp, fill))
-
-
-def scan_once(session, client, log, watch, verbose=False, episodes=None, notifier=None):
-    opportunities = find_opportunities(session, log, watch)
+def scan_once(session, client, log, watch, verbose=False, episodes=None,
+              notifier=None, fast=None):
+    opportunities = find_opportunities(session, log, watch, fast, episodes)
     if not watch.pairs:
         log.info("  Watchlist is empty; nothing to price until the event list loads.")
         return
@@ -155,8 +106,23 @@ def scan_once(session, client, log, watch, verbose=False, episodes=None, notifie
             log.info("  declined by operator - skipping.")
 
 
+def watch_fast(fast, session, log, episodes, notifier, wait):
+    """Run fast passes until `wait` seconds have passed. Read-only."""
+    end = time.time() + wait
+    while time.time() + fast.interval <= end:
+        t0 = time.time()
+        try:
+            fast.pass_once(session, log, episodes, notifier)
+        except Exception as e:  # noqa: BLE001
+            if not orderbook.is_network_error(e):
+                log.info("  fast watch paused until the next scan: %r", e)
+            break
+        time.sleep(max(0.0, fast.interval - (time.time() - t0)))
+    time.sleep(max(0.0, end - time.time()))
+
+
 def main():
-    parser = argparse.ArgumentParser(description="PMA v2.4 scanner")
+    parser = argparse.ArgumentParser(description="PMA v2.5 scanner")
     parser.add_argument("--once", action="store_true",
                         help="run a single scan and exit")
     parser.add_argument("--verbose", action="store_true",
@@ -166,7 +132,7 @@ def main():
     config.validate()
     log = setup_logging()
     log.info("=" * 60)
-    log.info("PMA v2.4 - MODE=%s  approval=%s", config.MODE.upper(),
+    log.info("PMA v2.5 - MODE=%s  approval=%s", config.MODE.upper(),
              config.REQUIRE_APPROVAL)
     log.info("Portfolio $%.0f | max exposure $%.0f | per-position $%.0f | "
              "min gap $%.2f | hurdle %g%% a year", config.PORTFOLIO_SIZE,
@@ -183,9 +149,12 @@ def main():
     watch = Watchlist()
     episodes = alerts.Episodes()
     notifier = alerts.Notifier(log=log)
-    log.info("Fill test: %s | alerts: %s",
+    fast = FastWatcher() if config.FAST_WATCH and not args.once else None
+    log.info("Fill test: %s | alerts: %s | fast watch: %s",
              f"on, {config.FILL_DELAY:g}s after a gap" if config.FILL_TEST else "off",
-             notifier.channels())
+             notifier.channels(),
+             f"up to {config.FAST_MAX_PAIRS} pairs every {config.FAST_INTERVAL:g}s (read-only)"
+             if fast else "off")
     if notifier.enabled:
         notifier.send("PMA scanner started",
                       "Alerts are working. You will get one when a gap clears the hurdle.")
@@ -195,10 +164,12 @@ def main():
             log.info("scanning... (session P&L $%.4f)", session.net)
             started = time.time()
             wait = config.SCAN_INTERVAL
+            scanned = False
             try:
                 scan_once(session, client, log, watch, args.verbose,
-                          episodes, notifier)
+                          episodes, notifier, fast)
                 errors = 0
+                scanned = True
             except SystemExit:
                 raise
             except DiscoveryUnavailable as e:
@@ -220,7 +191,12 @@ def main():
             log.info("  scan took %.1fs", time.time() - started)
             if args.once:
                 break
-            time.sleep(wait)
+            if fast is not None and scanned and fast.hot:
+                log.info("  fast watch: %d pair(s) every %gs until the next scan",
+                         len(fast.hot), fast.interval)
+                watch_fast(fast, session, log, episodes, notifier, wait)
+            else:
+                time.sleep(wait)
     except KeyboardInterrupt:
         log.info("Stopped by user. Session P&L: $%.4f over %d trade(s).",
                  session.net, session.trades)
