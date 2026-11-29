@@ -39,6 +39,7 @@ class Watchlist:
         self.next_try: float = 0.0
         self.failures = 0
         self.last_event_count = 0
+        self.ladder_count = 0
         self._thread: threading.Thread | None = None
 
     def refreshing(self) -> bool:
@@ -140,14 +141,23 @@ class Watchlist:
             return
 
         pairs, reasons = self.build_pairs(events)
+        n_ladder = 0
+        if config.LADDERS:
+            from datetime import datetime, timezone
+            from .baskets import ladder_pairs
+            lps = ladder_pairs(events, datetime.now(timezone.utc),
+                               config.LADDER_SLACK, config.LADDER_MAX_PAIRS)
+            pairs = pairs + [(lp, lp.side) for lp in lps]
+            n_ladder = len(lps)
+        self.ladder_count = n_ladder
         self.pairs = pairs             # single assignment: safe for the scan thread
         self.last_event_count = len(events)
         self.failures = 0
         self.fetched_at = self.clock()
         self.next_try = self.fetched_at + self.refresh_secs
-        log.info("  event list refreshed in %.0fs: %d events -> %d group/side "
-                 "pairs to watch", self.fetched_at - started, len(events),
-                 len(self.pairs))
+        log.info("  event list refreshed in %.0fs: %d events -> %d pairs to watch "
+                 "(%d of them ladder pairs)", self.fetched_at - started, len(events),
+                 len(self.pairs), n_ladder)
         if len(events) >= config.MAX_EVENTS:
             log.info("  event cap reached (%d); raise PMA_MAX_EVENTS to see more.",
                      config.MAX_EVENTS)

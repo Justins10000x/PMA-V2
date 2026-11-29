@@ -16,6 +16,9 @@ from .arbitrage import annualised_pct, evaluate_group, top_of_book
 def tokens_for(pairs) -> List[str]:
     tokens = []
     for cand, side in pairs:
+        if hasattr(cand, "tokens"):            # a ladder pair
+            tokens += cand.tokens()
+            continue
         pick = orderbook.yes_token_id if side == "YES" else orderbook.no_token_id
         tokens += [pick(m) for m in cand.markets]
     return [t for t in tokens if t]
@@ -30,11 +33,14 @@ def price_pairs(pairs, books: Dict, cap: float):
     """Returns (gaps best first, log rows, [(cand, side, edge_pct)], unpriced by side)."""
     found, rows, priced, unpriced = [], [], [], Counter()
     for cand, side in pairs:
-        legs = orderbook.build_legs(cand, books, side)
+        if hasattr(cand, "build"):              # a ladder pair
+            legs, payout = cand.build(books), cand.payout
+        else:
+            legs = orderbook.build_legs(cand, books, side)
+            payout = 1.0 if side == "YES" else float(len(legs) - 1)
         if len(legs) < 2:
             unpriced[side] += 1
             continue
-        payout = 1.0 if side == "YES" else float(len(legs) - 1)
         opp = evaluate_group(cand.slug, legs, per_position_max=cap,
                              min_net_profit=config.MIN_NET_PROFIT,
                              payout_per_set=payout, side=side)

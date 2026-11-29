@@ -18,12 +18,16 @@ from .arbitrage import Opportunity
 def render(opp: Opportunity, mode: str, hurdle_apr: float = 0.0) -> str:
     lines = []
     lines.append("  " + "=" * 60)
-    lines.append(f"  GAP  [{mode.upper()}]  buy every {opp.side}  |  {opp.event}")
+    what = ("ladder pair: YES on the easier rung + NO on the harder"
+            if opp.side == "LADDER" else f"buy every {opp.side}")
+    lines.append(f"  GAP  [{mode.upper()}]  {what}  |  {opp.event}")
     lines.append("  " + "-" * 60)
     lines.append(f"  Legs:            {len(opp.legs)}")
     lines.append(f"  Shares per leg:  {opp.shares:g}  (equal across all legs)")
     lines.append(f"  Total cost:      ${opp.total_cost:,.4f}  (includes ${opp.total_fees:,.4f} taker fees)")
-    if opp.side == "YES":
+    if opp.side == "LADDER":
+        lines.append(f"  Payout at resolution: at least ${opp.payout:,.4f}  (twice that if only the easier rung happens)")
+    elif opp.side == "YES":
         lines.append(f"  Payout at resolution: ${opp.payout:,.4f}  (if a listed outcome wins)")
     else:
         lines.append(f"  Payout at resolution: ${opp.payout:,.4f}  (all legs but one pay $1)")

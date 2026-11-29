@@ -105,6 +105,13 @@ FAST_MAX_PAIRS = int(os.environ.get("PMA_FAST_MAX_PAIRS", "25"))
 FAST_HOT_EDGE = float(os.environ.get("PMA_FAST_HOT_EDGE", "-1.5"))
 FAST_LOG = "logs/fast.csv"
 
+# Ladder pairs (V3, read-only): "by March" vs "by June", "above $110k" vs
+# "above $100k". Watched when their quoted prices are within LADDER_SLACK of a
+# gap; at most LADDER_MAX_PAIRS, closest first.
+LADDERS = os.environ.get("PMA_LADDERS", "true").lower() == "true"
+LADDER_SLACK = float(os.environ.get("PMA_LADDER_SLACK", "0.02"))
+LADDER_MAX_PAIRS = int(os.environ.get("PMA_LADDER_MAX_PAIRS", "600"))
+
 # Groups whose quoted prices are further than this from parity are left off
 # the watchlist. The quotes are only refreshed with the event list, so the
 # margin is wide.

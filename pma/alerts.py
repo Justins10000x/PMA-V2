@@ -109,11 +109,12 @@ def describe(opp, fill: dict = None) -> Tuple[str, str, str]:
     title = f"PMA gap: {opp.event[:60]}"
     ann = "unknown" if opp.annualised_pct is None else f"{opp.annualised_pct:.0f}%/yr"
     days = "" if opp.days_to_resolution is None else f", resolves in {opp.days_to_resolution:.0f}d"
-    msg = (f"Buy every {opp.side}: {opp.margin_pct:.2f}% after fees ({ann}{days}). "
+    what = "Ladder pair" if opp.side == "LADDER" else f"Buy every {opp.side}"
+    msg = (f"{what}: {opp.margin_pct:.2f}% after fees ({ann}{days}). "
            f"${opp.net_profit:.2f} on ${opp.total_cost:.2f}.")
     if fill:
         msg += f" {fill['delay_s']:g}s re-check: {fill['verdict']}."
     if opp.side == "YES" and not opp.has_catch_all:
         msg += " No catch-all outcome detected: check the rules."
-    click = f"https://polymarket.com/event/{opp.event}"
+    click = f"https://polymarket.com/event/{opp.event.split('|')[0]}"
     return title, msg, click

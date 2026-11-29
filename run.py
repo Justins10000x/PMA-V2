@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-PMA v2.5 - main loop.
+PMA v3.0 - main loop.
 
 Every 30 minutes (PMA_DISCOVERY_MINS):
     download the event list (Gamma) and rebuild the watchlist: negRisk
@@ -122,7 +122,7 @@ def watch_fast(fast, session, log, episodes, notifier, wait):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="PMA v2.5 scanner")
+    parser = argparse.ArgumentParser(description="PMA v3.0 scanner")
     parser.add_argument("--once", action="store_true",
                         help="run a single scan and exit")
     parser.add_argument("--verbose", action="store_true",
@@ -132,7 +132,7 @@ def main():
     config.validate()
     log = setup_logging()
     log.info("=" * 60)
-    log.info("PMA v2.5 - MODE=%s  approval=%s", config.MODE.upper(),
+    log.info("PMA v3.0 - MODE=%s  approval=%s", config.MODE.upper(),
              config.REQUIRE_APPROVAL)
     log.info("Portfolio $%.0f | max exposure $%.0f | per-position $%.0f | "
              "min gap $%.2f | hurdle %g%% a year", config.PORTFOLIO_SIZE,

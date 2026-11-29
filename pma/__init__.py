@@ -1,3 +1,3 @@
-"""PMA v2.5 - fee-aware, two-sided scanner for Polymarket negRisk events."""
+"""PMA v3.0 - negRisk sets and ladder pairs on Polymarket, read-only scanner."""
 
-__version__ = "2.5.0"
+__version__ = "3.0.0"

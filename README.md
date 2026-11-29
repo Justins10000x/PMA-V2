@@ -1,4 +1,4 @@
-# PMA v2.5 — Polymarket negRisk scanner
+# PMA v3.0 — Polymarket negRisk scanner
 
 A research tool that scans [Polymarket](https://polymarket.com) for events
 where buying a full set of outcomes costs less than the set pays out, and
@@ -70,6 +70,29 @@ In a negRisk event exactly one outcome wins. Two full sets can be bought:
   such a gap at seconds. This tool reports NO-side gaps but does not trade or
   convert them.
 
+### Ladder pairs (v3.0)
+
+Many Polymarket events ask one question at several dates or thresholds:
+"by March 31 / by June 30", "above $100k / above $110k", "Over 8.5 / Over 9.5".
+These must stay in order: "by March" can never be more likely than "by June".
+For any pair where the HARD rung implies the EASY one, buying YES on EASY and
+NO on HARD pays at least $1 whatever happens (and $2 if only EASY happens).
+If that pair costs less than $1 after fees, it is an arbitrage.
+
+`pma/ladders.py` finds these ladders (date, "above"/"+"/Over, and "below"
+types, grouped by subject within each event) and `pma/baskets.py` turns each
+(hard, easy) pair into a two-leg set the scanner prices like any other. They
+appear in the logs and alerts as side `LADDER`. Read-only, like everything else.
+
+A survey of 10,000 open events (26 Nov 2026) found 2,662 ladders with about
+60,000 ordered pairs. On quoted prices, only 16 pairs were out of order, by at
+most 1.4 cents before fees. Many more look out of order at the midpoint, but
+in thin markets the bid-ask spread is wider than the mispricing.
+
+Settings: `PMA_LADDERS`, `PMA_LADDER_SLACK` (default 0.02),
+`PMA_LADDER_MAX_PAIRS` (default 600). Survey tools: `tools/snapshot_events.py`,
+`tools/survey_ladders.py`.
+
 ### Changes in v2.5
 
 - **Fast watcher (read-only).** Between full scans, the up-to-25 pairs closest
@@ -131,6 +154,8 @@ pma/control.py         approval prompt and opportunity display
 pma/execution.py       FOK orders, unwind on partial fill, staleness check
 pma/scanlog.py         CSV log of every priced group
 pma/fast.py            fast watcher: closest pairs every few seconds (read-only)
+pma/ladders.py         finds ladder markets and orders their rungs
+pma/baskets.py         ladder pairs as two-leg sets
 pma/pricing.py         shared pricing of watched pairs
 pma/monitor.py         gap tracking, fill test and alerts
 pma/filltest.py        re-check of each gap a few seconds later
