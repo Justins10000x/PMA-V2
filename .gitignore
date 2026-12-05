@@ -13,3 +13,14 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .DS_Store
+
+# Research coordination between the build and audit chats. Kept out of the
+# public repo for now (DECISIONS.md, 2026-12-06): it contains unpublished findings.
+HANDOFF.md
+DECISIONS.md
+handoff/
+experiments/
+research/
+
+# Research scripts (data collection and studies) stay private too.
+tools/

@@ -1,8 +1,8 @@
 """
 Fast watcher: re-price the pairs closest to a gap every few seconds.
 
-Most gaps close within about two minutes, so a scan once a minute sees many of
-them late or not at all. Between full scans, the fast watcher takes the pairs
+Short-lived gaps can open and close between full scans. Between full scans,
+the fast watcher takes the pairs
 whose edge in the last full scan was closest to a gap (at most FAST_MAX_PAIRS)
 and re-prices just those every FAST_INTERVAL seconds: a few order-book requests
 each time, far below Polymarket's published limits.
