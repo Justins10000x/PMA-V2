@@ -4,7 +4,7 @@ dates or thresholds, where the answers must stay in order.
 
   date ladder       "X by March 31?"  implies  "X by June 30?"
   threshold, up     "above $110k?"    implies  "above $100k?"   (also "9.5+", "Over 8.5")
-  threshold, down   "66 or lower?"    implies  "68 or lower?"
+  threshold, down   "66 or lower?"    implies  "68 or lower?"   (also ranks: "Top 3" implies "Top 10")
 
 For any pair where HARD implies EASY, buying YES on EASY and NO on HARD pays at
 least $1 whatever happens (and $2 if EASY happens without HARD). If the pair
@@ -21,7 +21,9 @@ from typing import Dict, List, Optional, Tuple
 
 _NUM = re.compile(r"(?<![\w.])([-+]?)\$?(\d[\d,]*(?:\.\d+)?)\s*([KkMmBbTt%])?(?![A-Za-z\d])")
 _SCALE = {"k": 1e3, "m": 1e6, "b": 1e9, "t": 1e12}
-_UP = re.compile(r"\d\+|\babove\b|\bover\b|or more|at least|greater than|more than|higher than|\bexceed", re.I)
+_PLUS = re.compile(r"\d[%KkMmBbTt]?\+")      # "9.5+", "60%+": counts only in the rung's own label (a question may say "model 5.6+")
+_UP = re.compile(r"\babove\b|\bover\b|or more|at least|greater than|more than|higher than|\bexceed", re.I)
+_RANK = re.compile(r"\btop[\s-]*\d", re.I)   # "Top 10": a smaller number is harder
 _DOWN = re.compile(r"or lower|or less|\bbelow\b|\bunder\b|less than|fewer than|lower than", re.I)
 _DATE_Q = re.compile(r"\b(by|before)\b", re.I)
 _MONTH = re.compile(r"\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b", re.I)
@@ -113,6 +115,21 @@ def _tokens(m: dict) -> Optional[Tuple[str, str, str]]:
     return None
 
 
+def _direction(label: str, words: str) -> Optional[str]:
+    """'up' if a bigger number is harder, 'down' if smaller is, None if unclear.
+
+    A rank rung ("Top 3") is down. "9.5+" counts as up only in the rung's own
+    label, so a "+" elsewhere in the question (a model version, say) can't flip it.
+    """
+    up = bool(_PLUS.search(label) or _UP.search(words))
+    down = bool(_DOWN.search(words))
+    if _RANK.search(label):
+        return None if up or down else "down"
+    if up == down:
+        return None
+    return "up" if up else "down"
+
+
 def find_ladders(event: dict, now: datetime) -> List[Ladder]:
     if event.get("negRisk"):
         return []
@@ -148,10 +165,9 @@ def find_ladders(event: dict, now: datetime) -> List[Ladder]:
         if t[2] == "over":
             direction = "up"
         else:
-            up, down = bool(_UP.search(words)), bool(_DOWN.search(words))
-            if up == down:
+            direction = _direction(lab or text, words)
+            if direction is None:
                 continue
-            direction = "up" if up else "down"
         groups.setdefault((stem, direction), []).append(
             Rung(m, value, t[0], t[1], lab or text, _date(m.get("endDate"))))
     ladders = []

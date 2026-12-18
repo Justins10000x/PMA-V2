@@ -71,6 +71,21 @@ def test_up_down_and_over_under_ladders():
     assert ou[0].rungs[0].yes_token == "Total Corners: O/U 9.5|A"      # "Over" pays
 
 
+def test_rank_ladder_is_down_even_with_a_plus_in_the_question():
+    q = "Will the next model (5.6+) debut in the top {} of the leaderboard by June 30, 2027?"
+    lads = find_ladders(ev([mk(f"Top {n}", q.format(n)) for n in (10, 1, 5, 3)]), NOW)
+    assert len(lads) == 1 and lads[0].kind == "down"
+    assert [r.key for r in lads[0].rungs] == [1, 3, 5, 10]             # Top 1 is hardest
+    assert ("Top 1", "Top 10") in [(h.label, e.label) for h, e in lads[0].pairs()]
+    # A "+" outside the label no longer makes a threshold rung "up".
+    assert find_ladders(ev([mk("$100", "Token v2+: price $100?"), mk("$120", "Token v2+: price $120?")]), NOW) == []
+    # Two different players told apart by a number are not a ladder.
+    assert find_ladders(ev([mk("E. Pettersson (40)", "Will E. Pettersson (40) score 50+ goals?"),
+                            mk("E. Pettersson (25)", "Will E. Pettersson (25) score 50+ goals?")]), NOW) == []
+    pct = find_ladders(ev([mk("40%+", "Will the model (5.6+) score 40%+?"), mk("50%+", "Will the model (5.6+) score 50%+?")]), NOW)
+    assert pct[0].kind == "up" and [r.key for r in pct[0].rungs] == [50, 40]
+
+
 def test_groups_by_subject_and_skips_what_it_cannot_order():
     lads = find_ladders(ev([mk("Ana: 2+ shots", "Ana: 2+ shots"), mk("Ana: 3+ shots", "Ana: 3+ shots"),
                             mk("Bo: 1+ saves", "Bo: 1+ saves")]), NOW)
